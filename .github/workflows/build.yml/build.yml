@@ -1,0 +1,47 @@
+name: Core of Tempest
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        type: choice
+        options: [activacion, compilar]
+        default: activacion
+jobs:
+  unity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir proyecto
+        run: unzip -o CoreOfTempest-Unity-Android.zip
+      - name: Archivo de activacion
+        if: inputs.accion == 'activacion'
+        id: alf
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: 2022.3.40f1
+      - name: Subir activacion
+        if: inputs.accion == 'activacion'
+        uses: actions/upload-artifact@v4
+        with:
+          name: licencia-unity
+          path: ${{ steps.alf.outputs.filePath }}
+      - name: Compilar APK
+        if: inputs.accion == 'compilar'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: CoreOfTempest
+          targetPlatform: Android
+          unityVersion: 2022.3.40f1
+          allowDirtyBuild: true
+          androidExportType: androidPackage
+      - name: Subir APK
+        if: inputs.accion == 'compilar'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoreOfTempest-APK
+          path: build/Android
+          if-no-files-found: error
