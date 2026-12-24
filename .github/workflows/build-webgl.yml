@@ -1,0 +1,107 @@
+name: Compilar WebGL (jugar en navegador)
+
+# Manual a propósito: no compila en cada push ni interfiere con el workflow Android.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  buildWebGL:
+    name: Build WebGL
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Acepta los tres layouts usados en este proyecto:
+      # 1) proyecto Unity en la raíz del repo (Assets/ + ProjectSettings/)
+      # 2) proyecto en CoreOfTempest/
+      # 3) repo con CoreOfTempest-Unity-Android.zip en la raíz (layout actual)
+      - name: Localizar o descomprimir el proyecto Unity
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d Assets ] && [ -d ProjectSettings ]; then
+            echo "path=." >> "$GITHUB_OUTPUT"
+          elif [ -d CoreOfTempest/Assets ] && [ -d CoreOfTempest/ProjectSettings ]; then
+            echo "path=CoreOfTempest" >> "$GITHUB_OUTPUT"
+          elif [ -f CoreOfTempest-Unity-Android.zip ]; then
+            rm -rf _webgl_src
+            mkdir _webgl_src
+            unzip -q CoreOfTempest-Unity-Android.zip -d _webgl_src
+            if [ -d _webgl_src/CoreOfTempest/Assets ]; then
+              echo "path=_webgl_src/CoreOfTempest" >> "$GITHUB_OUTPUT"
+            elif [ -d _webgl_src/Assets ]; then
+              echo "path=_webgl_src" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::El ZIP no contiene un proyecto Unity reconocible (Assets/ProjectSettings)."
+              find _webgl_src -maxdepth 2 -type d | head -50
+              exit 1
+            fi
+          else
+            echo "::error::No se encontró proyecto Unity ni CoreOfTempest-Unity-Android.zip en la raíz."
+            exit 1
+          fi
+
+      - name: Cache Library WebGL
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.project.outputs.path }}/Library
+          key: Library-WebGL-2022.3.40f1-${{ hashFiles('CoreOfTempest-Unity-Android.zip', 'Assets/**', 'Packages/**', 'ProjectSettings/**', 'CoreOfTempest/Assets/**', 'CoreOfTempest/Packages/**', 'CoreOfTempest/ProjectSettings/**') }}
+          restore-keys: |
+            Library-WebGL-2022.3.40f1-
+
+      - name: Compilar WebGL con GameCI
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ steps.project.outputs.path }}
+          unityVersion: 2022.3.40f1
+          targetPlatform: WebGL
+          buildName: CoreOfTempest
+          buildsPath: build
+          allowDirtyBuild: true
+
+      # GameCI deja la salida en build/WebGL (con buildName, puede quedar
+      # build/WebGL/CoreOfTempest). Normalizamos a webgl-dist/ con index.html
+      # en la raíz para poder alojarlo tal cual en un espacio Muse / hosting estático.
+      - name: Normalizar salida WebGL
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Contenido de build/:"
+          find build -maxdepth 3 -type f | head -50
+          SRC=""
+          for cand in build/WebGL/CoreOfTempest build/WebGL build/CoreOfTempest; do
+            if [ -f "$cand/index.html" ]; then SRC="$cand"; break; fi
+          done
+          if [ -z "$SRC" ]; then
+            FOUND="$(find build -name index.html -print -quit || true)"
+            if [ -n "$FOUND" ]; then SRC="$(dirname "$FOUND")"; fi
+          fi
+          if [ -z "$SRC" ]; then
+            echo "::error::No se encontró index.html en la salida WebGL."
+            exit 1
+          fi
+          rm -rf webgl-dist
+          mkdir webgl-dist
+          cp -R "$SRC"/. webgl-dist/
+          echo "Salida normalizada desde: $SRC"
+          find webgl-dist -type f -exec ls -lh {} \;
+          du -sh webgl-dist
+
+      - name: Subir WebGL jugable
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoreOfTempest-WebGL
+          path: webgl-dist
+          if-no-files-found: error
+          retention-days: 14
