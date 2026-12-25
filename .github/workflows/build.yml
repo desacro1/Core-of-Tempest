@@ -11,10 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Descargar ZIP desde Release
-        run: curl -fL -o CoreOfTempest-Unity-Android.zip https://github.com/desacro1/Core-of-Tempest/releases/download/android-assets-2026-12-25/CoreOfTempest-Unity-Android.zip
-      - name: Descomprimir proyecto
-        run: unzip -o CoreOfTempest-Unity-Android.zip
+      - name: Descargar partes desde Release
+        run: |
+          for i in 00 01 02 03 04 05 06 07; do
+            curl -fL -o "CoreOfTempest-Unity-Android.zip.part-$i" "https://github.com/desacro1/Core-of-Tempest/releases/download/android-4k-2026-12-25/CoreOfTempest-Unity-Android.zip.part-$i"
+          done
+          ls -l CoreOfTempest-Unity-Android.zip.part-*
+      - name: Unir partes y descomprimir proyecto
+        run: |
+          cat CoreOfTempest-Unity-Android.zip.part-00 CoreOfTempest-Unity-Android.zip.part-01 CoreOfTempest-Unity-Android.zip.part-02 CoreOfTempest-Unity-Android.zip.part-03 CoreOfTempest-Unity-Android.zip.part-04 CoreOfTempest-Unity-Android.zip.part-05 CoreOfTempest-Unity-Android.zip.part-06 CoreOfTempest-Unity-Android.zip.part-07 > CoreOfTempest-Unity-Android.zip
+          ls -l CoreOfTempest-Unity-Android.zip
+          unzip -o CoreOfTempest-Unity-Android.zip
       - name: Archivo de activacion
         if: inputs.accion == 'activacion'
         id: alf
